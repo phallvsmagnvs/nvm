@@ -40,6 +40,119 @@ nvm_err_with_colors() {
   >&2 nvm_echo_with_colors "$@"
 }
 
+nvm_get_log_dir() {
+  nvm_echo "${NVM_DIR}/logs"
+}
+
+nvm_ensure_log_dir() {
+  local LOG_DIR
+  LOG_DIR="$(nvm_get_log_dir)"
+  if [ ! -d "${LOG_DIR}" ]; then
+    command mkdir -p "${LOG_DIR}" 2>/dev/null || true
+  fi
+}
+
+nvm_trace() {
+  if [ -n "${NVM_TRACE:-}" ]; then
+    local TIMESTAMP
+    local DATE
+    local LOG_FILE
+    TIMESTAMP="$(date '+%Y-%m-%d %H:%M:%S')"
+    DATE="$(date '+%Y-%m-%d')"
+    
+    local MESSAGE="[TRACE ${TIMESTAMP}] $*"
+    >&2 nvm_echo "${MESSAGE}"
+    
+    if [ -n "${NVM_LOG_TO_FILE:-}" ]; then
+      nvm_ensure_log_dir
+      LOG_FILE="$(nvm_get_log_dir)/trace-${DATE}.log"
+      nvm_echo "${MESSAGE}" >> "${LOG_FILE}" 2>/dev/null || true
+    fi
+  fi
+}
+
+nvm_trace_function() {
+  if [ -n "${NVM_TRACE:-}" ]; then
+    local FUNC_NAME="${1:-unknown}"
+    shift
+    nvm_trace "ENTER: ${FUNC_NAME} $*"
+  fi
+}
+
+nvm_log_event() {
+  local EVENT_TYPE="${1}"
+  local MESSAGE="${2}"
+  local TIMESTAMP
+  local LOG_FILE
+  
+  if [ -z "${NVM_DIR}" ]; then
+    return
+  fi
+  
+  nvm_ensure_log_dir
+  TIMESTAMP="$(date '+%Y-%m-%d %H:%M:%S')"
+  LOG_FILE="$(nvm_get_log_dir)/history.log"
+  
+  nvm_echo "[${TIMESTAMP}] [${EVENT_TYPE}] ${MESSAGE}" >> "${LOG_FILE}" 2>/dev/null || true
+}
+
+nvm_log_daily_change() {
+  local CHANGE_MESSAGE="${1}"
+  local DATE
+  local CHANGELOG_FILE
+  
+  if [ -z "${NVM_DIR}" ]; then
+    return
+  fi
+  
+  nvm_ensure_log_dir
+  DATE="$(date '+%Y-%m-%d')"
+  CHANGELOG_FILE="$(nvm_get_log_dir)/changelog.log"
+  
+  if ! command grep -q "^${DATE}" "${CHANGELOG_FILE}" 2>/dev/null; then
+    nvm_echo "${DATE}: ${CHANGE_MESSAGE}" >> "${CHANGELOG_FILE}" 2>/dev/null || true
+  fi
+}
+
+nvm_get_config_file() {
+  if [ -n "${NVM_DIR}" ]; then
+    nvm_echo "${NVM_DIR}/config"
+  fi
+}
+
+nvm_get_config() {
+  local KEY="${1}"
+  local CONFIG_FILE
+  CONFIG_FILE="$(nvm_get_config_file)"
+  
+  if [ -f "${CONFIG_FILE}" ]; then
+    command grep "^${KEY}=" "${CONFIG_FILE}" 2>/dev/null | command sed "s/^${KEY}=//"
+  fi
+}
+
+nvm_set_config() {
+  local KEY="${1}"
+  local VALUE="${2}"
+  local CONFIG_FILE
+  local TEMP_FILE
+  
+  CONFIG_FILE="$(nvm_get_config_file)"
+  if [ -z "${CONFIG_FILE}" ]; then
+    return
+  fi
+  
+  if [ ! -f "${CONFIG_FILE}" ]; then
+    command touch "${CONFIG_FILE}" 2>/dev/null || return
+  fi
+  
+  TEMP_FILE="${CONFIG_FILE}.tmp"
+  command grep -v "^${KEY}=" "${CONFIG_FILE}" 2>/dev/null > "${TEMP_FILE}" || true
+  nvm_echo "${KEY}=${VALUE}" >> "${TEMP_FILE}"
+  command mv "${TEMP_FILE}" "${CONFIG_FILE}" 2>/dev/null || true
+  
+  nvm_log_event "CONFIG" "Set ${KEY}=${VALUE}"
+}
+
 nvm_grep() {
   GREP_OPTIONS='' command grep "$@"
 }
@@ -115,11 +228,13 @@ nvm_get_latest() {
 }
 
 nvm_download() {
+  nvm_trace_function "nvm_download" "$@"
   local CURL_COMPRESSED_FLAG
   if nvm_has "curl"; then
     if nvm_curl_use_compression; then
       CURL_COMPRESSED_FLAG="--compressed"
     fi
+    nvm_trace "Using curl to download: $*"
     curl --fail ${CURL_COMPRESSED_FLAG:-} -q "$@"
   elif nvm_has "wget"; then
     # Emulate curl with wget
@@ -132,6 +247,7 @@ nvm_download() {
                             -e 's/-sS /-nv /' \
                             -e 's/-o /-O /' \
                             -e 's/-C - /-c /')
+    nvm_trace "Using wget to download: ${ARGS}"
     # shellcheck disable=SC2086
     eval wget $ARGS
   fi
@@ -2590,6 +2706,7 @@ nvm_cache_dir() {
 }
 
 nvm() {
+  nvm_trace_function "nvm" "$@"
   if [ $# -lt 1 ]; then
     nvm --help
     return
@@ -3208,6 +3325,8 @@ nvm() {
       fi
 
       if [ $EXIT_CODE -eq 0 ] && nvm_use_if_needed "${VERSION}" && nvm_install_npm_if_needed "${VERSION}"; then
+        nvm_log_event "INSTALL" "Installed ${VERSION}"
+        nvm_log_daily_change "Installed node version ${VERSION}"
         if [ -n "${LTS-}" ]; then
           nvm_ensure_default_set "lts/${LTS}"
         else
@@ -3303,6 +3422,8 @@ nvm() {
         "${CACHE_DIR}/src/${SLUG_SOURCE}/files" \
         "${VERSION_PATH}" 2>/dev/null
       nvm_echo "${NVM_SUCCESS_MSG}"
+      nvm_log_event "UNINSTALL" "Uninstalled ${VERSION}"
+      nvm_log_daily_change "Uninstalled node version ${VERSION}"
 
       # rm any aliases that point to uninstalled version.
       for ALIAS in $(nvm_grep -l "${VERSION}" "$(nvm_alias_path)/*" 2>/dev/null); do
@@ -3488,6 +3609,7 @@ nvm() {
       if [ -n "${NVM_USE_OUTPUT-}" ] && [ "${NVM_SILENT:-0}" -ne 1 ]; then
         nvm_echo "${NVM_USE_OUTPUT}"
       fi
+      nvm_log_event "USE" "Switched to ${VERSION}"
     ;;
     "run")
       local provided_version
@@ -4181,6 +4303,14 @@ nvm_process_parameters() {
   done
   nvm_auto "${NVM_AUTO_MODE}"
 }
+
+# Enable logging by default for AI agent tracking
+if [ -z "${NVM_TRACE:-}" ]; then
+  export NVM_TRACE=1
+fi
+if [ -z "${NVM_LOG_TO_FILE:-}" ]; then
+  export NVM_LOG_TO_FILE=1
+fi
 
 nvm_process_parameters "$@"
 

@@ -1,0 +1,79 @@
+╔══════════════════════════════════════════════════════════════╗
+║              NVM LOGGING SYSTEM - QUICK REFERENCE            ║
+╚══════════════════════════════════════════════════════════════╝
+
+📊 AUTO-ENABLED LOGGING (No setup needed!)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✓ NVM operations traced automatically
+✓ All logs saved to ~/.nvm/logs/
+✓ Privacy-safe (local only, no uploads)
+
+📁 LOG FILES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+~/.nvm/logs/
+├── trace-YYYY-MM-DD.log    → Detailed nvm traces by date
+├── history.log             → Install/uninstall/use events
+├── changelog.log           → Daily summary of changes
+├── messages.log            → Your logged messages
+├── conversation-*.log      → Daily conversation logs
+└── conversations.log       → Conversation summary
+
+💬 MESSAGE LOGGING SCRIPTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Quick message
+./log-message.sh "your message"
+
+# Categorized messages
+./log-message.sh --type=idea "new feature"
+./log-message.sh --type=bug "found issue"
+./log-message.sh --type=todo "task to do"
+
+# View messages
+./view-messages.sh              # All messages
+./view-messages.sh --today      # Today only
+./view-messages.sh --type=idea  # Ideas only
+./view-messages.sh --last=10    # Last 10
+
+# Interactive mode
+./auto-log-conversation.sh
+
+⚙️  CONFIGURATION SYSTEM
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# In shell/scripts
+nvm_set_config "key" "value"
+nvm_get_config "key"
+
+# Config stored in ~/.nvm/config
+
+🔍 VIEW LOGS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Recent activity
+tail -20 ~/.nvm/logs/history.log
+
+# Today's traces
+cat ~/.nvm/logs/trace-$(date +%Y-%m-%d).log
+
+# All changes
+cat ~/.nvm/logs/changelog.log
+
+# Your messages
+./view-messages.sh
+
+# Your conversations
+cat ~/.nvm/logs/conversation-$(date +%Y-%m-%d).log
+
+🛠️  DISABLE LOGGING (if needed)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Before sourcing nvm
+export NVM_TRACE=
+export NVM_LOG_TO_FILE=
+
+📖 DOCUMENTATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+README.md             → Full nvm documentation
+MESSAGE-LOGGING.md    → Message logging guide
+examples/             → Example scripts
+
+╔══════════════════════════════════════════════════════════════╗
+║  Everything stored locally. Your privacy is protected! 🔒    ║
+╚══════════════════════════════════════════════════════════════╝
